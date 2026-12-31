@@ -6,13 +6,53 @@ const subjects=D.subjects||[], getSubject=id=>subjects.find(s=>s.name===id);
 const tabs=[['syllabus','Syllabus'],['notes','Notes'],['pyq','PYQ Bank'],['connections','↔ Repeated PYQs'],['pattern','2026 Practice'],['mocks','Full Mocks'],['wrong','Wrong Attempted'],['flags','🚩 Flagged'],['oos','⊘ Out of Syllabus'],['analysis','📊 Analysis'],['progress','Performance'],['pdfs','PDF & OMR']];
 const KEY='rpsc.eoro.exam-lab.v1';
 const fresh=()=>({theme:'dark',subject:'All subjects',practice:{},wrong:{},flags:{},oos:{},history:[],active:null});
-let S=fresh(); try{let v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&typeof v==='object')S={...fresh(),...v}}catch{}
-for(const k of ['practice','wrong','flags','oos'])if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k]))S[k]={};
-if(!Array.isArray(S.history))S.history=[];
+const PROFILES=Object.freeze(['Manish','Kapil','Akshit']);
+// Keep Kapil's original storage key unchanged, making prior progress available immediately.
+const profileKey=name=>name==='Kapil'?KEY:KEY+'.profile.'+name.toLowerCase();
+const unsaved=new Map();
+let profile=null,S=fresh(),hadStorageError=false;
+function normalizeState(v){
+ const state={...fresh(),...(v&&typeof v==='object'&&!Array.isArray(v)?v:{})};
+ for(const k of ['practice','wrong','flags','oos'])if(!state[k]||typeof state[k]!=='object'||Array.isArray(state[k]))state[k]={};
+ if(!Array.isArray(state.history))state.history=[];
+ if(state.subject!=='All subjects'&&!getSubject(state.subject))state.subject='All subjects';
+ return state;
+}
+function loadProfile(name){
+ hadStorageError=false;
+ if(unsaved.has(name)){hadStorageError=true;return normalizeState(unsaved.get(name))}
+ try{return normalizeState(JSON.parse(localStorage.getItem(profileKey(name))||'null'))}
+ catch{hadStorageError=true;return fresh()}
+}
 const $=x=>document.getElementById(x),app=$('app'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));$('storageWarning').hidden=true}catch{$('storageWarning').hidden=false}}
-if(S.theme==='light')document.body.classList.add('light');
-if(S.subject!=='All subjects'&&!getSubject(S.subject))S.subject='All subjects';
+function save(){
+ if(!profile)return;
+ try{localStorage.setItem(profileKey(profile),JSON.stringify(S));unsaved.delete(profile);hadStorageError=false;$('storageWarning').hidden=true}
+ catch{unsaved.set(profile,JSON.parse(JSON.stringify(S)));hadStorageError=true;$('storageWarning').hidden=false}
+}
+function chooseProfile(name){
+ if(!PROFILES.includes(name))return;
+ if(timer)clearInterval(timer);
+ profile=name;S=loadProfile(name);
+ document.body.classList.toggle('light',S.theme==='light');
+ $('profilePicker').hidden=true;$('studyShell').hidden=false;$('profileControls').hidden=false;
+ $('profileName').textContent=name;$('profileName').setAttribute('aria-label','Current profile: '+name);
+ $('storageWarning').hidden=!hadStorageError;
+ if(!location.hash)location.hash='progress';
+ route();window.scrollTo(0,0);
+}
+function showProfiles(){
+ if(timer)clearInterval(timer);
+ profile=null;S=fresh();review=null;feedback=null;selected=null;
+ $('studyShell').hidden=true;$('profileControls').hidden=true;$('profilePicker').hidden=false;
+ document.body.classList.toggle('light',false);
+ // No other person's view or pending timer should be left on screen.
+ app.innerHTML='';$('tabs').innerHTML='';$('subjectButtons').innerHTML='';
+ if(location.hash!=='#progress')location.hash='progress';
+ window.scrollTo(0,0);
+}
+for(const name of PROFILES)$('choose'+name).onclick=()=>chooseProfile(name);
+$('switchProfile').onclick=showProfiles;
 let view='syllabus',filters={},pos=0,qid=null,selected=null,feedback=null,shuffleOrder=null,balancedIds=null,timer=null,review=null,activeConn=null,connSearch='',connRelation='All connections',connChapter='All chapters';
 const letter=i=>String.fromCharCode(65+i), correct=(q,a)=>Number.isInteger(q.answer)&&q.answer===a;
 const partB=q=>['Municipalities Act 2009','Municipal Rules','Urban Schemes'].includes(q.subject);
@@ -32,9 +72,9 @@ function stats(){
  $('subjectButtons').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.subject=b.dataset.sub;if(activeConn&&groupId.get(activeConn)?.subject!==S.subject&&S.subject!=='All subjects'){activeConn=null;location.hash='pyq'}save();filters=defaults();connChapter='All chapters';pos=0;qid=null;selected=null;feedback=null;shuffleOrder=null;balancedIds=null;render()});
 }
 function defaults(){return {search:'',topic:'All chapters',exam:'All exams',mode:'All questions',pattern:'All formats',difficulty:'All levels',trend:'All trend groups',scope:'All PYQs',repeat:'All connections'}}
-function route(){if(timer)clearInterval(timer);let hash=location.hash.slice(1).split('?'),h=hash[0]||'syllabus';view=tabs.some(([k])=>k===h)?h:'syllabus';filters=defaults();pos=0;qid=null;selected=null;feedback=null;shuffleOrder=null;balancedIds=null;review=null;activeConn=null;connSearch='';connRelation='All connections';connChapter='All chapters';if(view==='pyq'&&hash[1]){let params=new URLSearchParams(hash[1]),g=groupId.get(params.get('connection')),q=byId.get(params.get('question'));if(g){activeConn=g.id;S.subject=g.subject;save();}if(q&&q.kind!=='Original'&&(!g||g.items.includes(q.id))){qid=q.id;S.subject=q.subject;save()}}render()}
+function route(){if(!profile)return;if(timer)clearInterval(timer);let hash=location.hash.slice(1).split('?'),h=hash[0]||'syllabus';view=tabs.some(([k])=>k===h)?h:'syllabus';filters=defaults();pos=0;qid=null;selected=null;feedback=null;shuffleOrder=null;balancedIds=null;review=null;activeConn=null;connSearch='';connRelation='All connections';connChapter='All chapters';if(view==='pyq'&&hash[1]){let params=new URLSearchParams(hash[1]),g=groupId.get(params.get('connection')),q=byId.get(params.get('question'));if(g){activeConn=g.id;S.subject=g.subject;save();}if(q&&q.kind!=='Original'&&(!g||g.items.includes(q.id))){qid=q.id;S.subject=q.subject;save()}}render()}
 window.addEventListener('hashchange',route);
-function render(){if(timer)clearInterval(timer);stats();if(['pyq','pattern','wrong','flags','oos'].includes(view))renderPractice();else if(view==='connections')renderConnections();else if(view==='syllabus')renderSyllabus();else if(view==='notes')renderNotes();else if(view==='mocks')renderMocks();else if(view==='analysis')renderAnalysis();else if(view==='progress')renderProgress();else renderPDFs()}
+function render(){if(!profile)return;if(timer)clearInterval(timer);stats();if(['pyq','pattern','wrong','flags','oos'].includes(view))renderPractice();else if(view==='connections')renderConnections();else if(view==='syllabus')renderSyllabus();else if(view==='notes')renderNotes();else if(view==='mocks')renderMocks();else if(view==='analysis')renderAnalysis();else if(view==='progress')renderProgress();else renderPDFs()}
 function table(headers,rows){return '<div class="scroll"><table><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function renderSyllabus(){
  const sel=subjects.filter(s=>S.subject==='All subjects'||s.name===S.subject);
@@ -114,7 +154,7 @@ function renderActive(m,a){
  timer=setInterval(()=>{if(Date.now()>=a.deadline){finishMock(true);return}let el=$('clock');if(el)el.textContent=formatTime(a.deadline-Date.now())},500);
 }
 function finishMock(auto){
- if(timer)clearInterval(timer);let a=S.active,m=mockById(a?.id);if(!a||!m)return;let list=getMockQuestions(m),r={id:m.id,when:Date.now(),elapsed:Date.now()-a.start,answers:{...a.answers},correct:0,wrong:0,skipped:0,blank:0,score:0,auto:!!auto};
+ if(!profile)return;if(timer)clearInterval(timer);let a=S.active,m=mockById(a?.id);if(!a||!m)return;let list=getMockQuestions(m),r={id:m.id,when:Date.now(),elapsed:Date.now()-a.start,answers:{...a.answers},correct:0,wrong:0,skipped:0,blank:0,score:0,auto:!!auto};
  for(const q of list){let v=a.answers[q.id];if(v===4)r.skipped++;else if(!Number.isInteger(v))r.blank++;else if(correct(q,v)){r.correct++;if(S.wrong[q.id]){S.wrong[q.id].mastered=true;S.wrong[q.id].when=Date.now()}}else{r.wrong++;S.wrong[q.id]={count:(S.wrong[q.id]?.count||0)+1,mastered:false,when:Date.now()}}}
  r.score=r.correct-(r.wrong+r.blank)/3;r.disqualified=r.blank>list.length*.10;S.history.unshift(r);S.active=null;save();review=r;stats();renderMockReview(r)
 }
@@ -137,7 +177,7 @@ function performanceData(scope){
  return [...map.values()].map(t=>{let attempted=t.right+t.wrong,acc=attempted?100*t.right/attempted:0,latest=[...t.latest.values()].filter(x=>x.r).length*100/t.distinct.size;return{...t,attempted,acc,latest,n:t.distinct.size,rating:t.distinct.size<10?'Need 10':acc>=80&&latest>=85?'Strong':acc<65||latest<65?'Weak':'Improve'}}).sort((a,b)=>a.acc-b.acc)
 }
 function renderProgress(){let scope=filters.performanceScope||'Combined';let d=performanceData(scope),total=d.reduce((n,t)=>n+t.attempted,0),right=d.reduce((n,t)=>n+t.right,0),weak=d.filter(t=>t.rating==='Weak');
- app.innerHTML='<section class="panel"><h2>Performance dashboard</h2><p class="muted">Practice and mock attempts are both included. Out of Syllabus questions are excluded retroactively, raw mock score unchanged. Strong/weak needs at least 10 distinct attempts (latest ≥85% and all ≥80% strong; under 65% weak).</p><select id="pScope">'+['Combined','Practice','Mocks'].map(x=>'<option '+(x===scope?'selected':'')+'>'+x+'</option>').join('')+'</select><div class="stats" style="margin-top:12px"><div class="stat"><b>'+total+'</b><small>Scored attempts</small></div><div class="stat"><b>'+(total?Math.round(right*100/total):0)+'%</b><small>Accuracy</small></div><div class="stat"><b>'+weak.length+'</b><small>Weak topics</small></div><div class="stat"><b>'+Object.keys(S.oos).length+'</b><small>Excluded</small></div></div></section><section class="panel"><h2>Chapter-wise accuracy</h2><div class="scroll"><table><thead><tr><th>Subject / chapter</th><th>Distinct</th><th>Correct</th><th>Wrong</th><th>All %</th><th>Latest %</th><th>Rating</th><th>Study</th></tr></thead><tbody>'+d.map(t=>'<tr><td>'+esc(t.subject+' · '+t.topic)+'</td><td>'+t.n+'</td><td>'+t.right+'</td><td>'+t.wrong+'</td><td>'+Math.round(t.acc)+'%</td><td>'+Math.round(t.latest)+'%</td><td class="'+(t.rating==='Strong'?'good':t.rating==='Weak'?'bad':'warn')+'">'+t.rating+'</td><td><button class="secondary" data-revsub="'+esc(t.subject)+'">Practice</button></td></tr>').join('')+'</tbody></table></div>'+(d.length?'':'<p class="empty">Attempt questions to generate your analysis.</p>')+'</section>';
+ app.innerHTML='<section class="panel"><h2>'+esc(profile)+' — Performance dashboard</h2><p class="muted">Practice and mock attempts are both included. Out of Syllabus questions are excluded retroactively, raw mock score unchanged. Strong/weak needs at least 10 distinct attempts (latest ≥85% and all ≥80% strong; under 65% weak).</p><select id="pScope">'+['Combined','Practice','Mocks'].map(x=>'<option '+(x===scope?'selected':'')+'>'+x+'</option>').join('')+'</select><div class="stats" style="margin-top:12px"><div class="stat"><b>'+total+'</b><small>Scored attempts</small></div><div class="stat"><b>'+(total?Math.round(right*100/total):0)+'%</b><small>Accuracy</small></div><div class="stat"><b>'+weak.length+'</b><small>Weak topics</small></div><div class="stat"><b>'+Object.keys(S.oos).length+'</b><small>Excluded</small></div></div></section><section class="panel"><h2>Chapter-wise accuracy</h2><div class="scroll"><table><thead><tr><th>Subject / chapter</th><th>Distinct</th><th>Correct</th><th>Wrong</th><th>All %</th><th>Latest %</th><th>Rating</th><th>Study</th></tr></thead><tbody>'+d.map(t=>'<tr><td>'+esc(t.subject+' · '+t.topic)+'</td><td>'+t.n+'</td><td>'+t.right+'</td><td>'+t.wrong+'</td><td>'+Math.round(t.acc)+'%</td><td>'+Math.round(t.latest)+'%</td><td class="'+(t.rating==='Strong'?'good':t.rating==='Weak'?'bad':'warn')+'">'+t.rating+'</td><td><button class="secondary" data-revsub="'+esc(t.subject)+'">Practice</button></td></tr>').join('')+'</tbody></table></div>'+(d.length?'':'<p class="empty">Attempt questions to generate your analysis.</p>')+'</section>';
  $('pScope').onchange=()=>{filters.performanceScope=$('pScope').value;renderProgress()};app.querySelectorAll('[data-revsub]').forEach(b=>b.onclick=()=>{S.subject=b.dataset.revsub;save();openTab('pyq')});
 }
 function renderPDFs(){
@@ -145,6 +185,5 @@ function renderPDFs(){
  app.innerHTML='<section class="panel"><h2>Download PDFs & OMR</h2><p class="muted">A4 printable books, two-column question sets, answer keys, subject-wise downloads and full mock collection. Original 2026 training questions and historical PYQs remain labelled.</p><div class="actions">'+[["All notes",m.notesAll],["All EO/RO & related PYQs",m.pyqAll],["Other RPSC PYQs",m.crossPYQ],["Connected / repeated PYQs",m.connected],["All original practice",m.patternAll],["All full mocks",m.mocksAll],["Historical analysis",m.analysis]].filter(x=>x[1]).map(([label,url])=>'<a class="button" href="'+pdfURL(esc(url))+'" download>'+esc(label)+' PDF</a>').join('')+'</div></section><section class="panel"><h2>Subject, chapter & OMR files</h2><div class="grid">'+items.map(x=>'<article class="card"><span class="tag">'+esc(x.subject||x.kind||'Printable')+'</span><h3>'+esc(x.title)+'</h3><p class="small">'+esc(x.detail||'')+'</p><a class="button" href="'+pdfURL(esc(x.file))+'" download>Download PDF</a></article>').join('')+'</div></section>';
 }
 $('theme').onclick=()=>{S.theme=document.body.classList.toggle('light')?'light':'dark';save()};
-$('export').onclick=()=>{const blob=new Blob([JSON.stringify({format:'RPSC_EORO_PROGRESS',version:1,state:S})],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='EO_RO_progress_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
-$('import').onchange=async()=>{let f=$('import').files[0];if(!f)return;try{let j=JSON.parse(await f.text());if(j.format!=='RPSC_EORO_PROGRESS'||!j.state||!Array.isArray(j.state.history))throw Error('Invalid EO/RO backup');if(!confirm('Restore this backup, replacing current EO/RO progress?'))return;S={...fresh(),...j.state};for(let k of ['practice','wrong','flags','oos']){if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k]))S[k]={};S[k]=Object.fromEntries(Object.entries(S[k]).filter(([id])=>byId.has(id)))}S.history=S.history.filter(h=>mockById(h.id));if(S.active&&!mockById(S.active.id))S.active=null;save();document.body.classList.toggle('light',S.theme==='light');route()}catch(e){alert(e.message)}finally{$('import').value=''}};
-route();
+$('export').onclick=()=>{const blob=new Blob([JSON.stringify({format:'RPSC_EORO_PROGRESS',version:1,profile,state:S})],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='EO_RO_'+profile+'_progress_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('import').onchange=async()=>{let f=$('import').files[0],target=profile;if(!f||!target)return;try{let j=JSON.parse(await f.text());if(profile!==target)throw Error('Profile changed during restore. Please try again.');if(j.format!=='RPSC_EORO_PROGRESS'||!j.state||!Array.isArray(j.state.history))throw Error('Invalid EO/RO backup');if(j.profile&&j.profile!==target)throw Error('This backup belongs to '+j.profile+'. Switch to that profile before restoring.');if(!confirm('Restore this backup, replacing only '+target+'’s EO/RO progress?'))return;S=normalizeState(j.state);for(let k of ['practice','wrong','flags','oos']){if(!S[k]||typeof S[k]!=='object'||Array.isArray(S[k]))S[k]={};S[k]=Object.fromEntries(Object.entries(S[k]).filter(([id])=>byId.has(id)))}S.history=S.history.filter(h=>mockById(h.id));if(S.active&&!mockById(S.active.id))S.active=null;save();document.body.classList.toggle('light',S.theme==='light');route()}catch(e){alert(e.message)}finally{$('import').value=''}};

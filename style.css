@@ -4,3 +4,15 @@
 @media(max-width:700px){.wrap{width:calc(100% - 20px)}.hero{grid-template-columns:1fr;padding:18px 0 14px}.hero p{font-size:14px}.brand small{font-size:8px}.brand b{font-size:14px}.panel{padding:14px}.tabs{gap:3px}.tabs a,.subjectbar button{font-size:12px;padding:7px}.stats{grid-template-columns:repeat(4,1fr);gap:4px}.stat{padding:7px}.stat b{font-size:17px}.stat small{font-size:10px}.stem{font-size:16px}.opt{padding:10px}.two{grid-template-columns:1fr}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filtersearch{grid-column:1/-1}.controls{justify-content:flex-start}.top button{font-size:12px}.timer{font-size:20px}}
 
 .chapter-index{margin:12px 0}.chapter-index summary{color:var(--accent)}
+[hidden]{display:none!important}
+.profile-picker{min-height:calc(100dvh - 65px);display:grid;place-items:center;padding:30px 0;}
+.picker-panel{width:min(100%,720px);padding:clamp(20px,5vw,38px);text-align:center}
+.picker-panel h1{font-size:clamp(26px,5vw,40px);margin:8px 0;letter-spacing:-.035em}
+.profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:24px 0}
+.profile-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:144px;background:var(--surface2);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px 8px}
+.profile-card:hover,.profile-card:focus-visible{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:3px}
+.avatar{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--bg);font-size:24px}
+.profile-card strong{font-size:18px}.profile-card small{font-size:12px;color:var(--muted)}
+.profile-controls{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.profile-name{font-weight:800;color:var(--accent);padding:5px 8px}
+@media(max-width:560px){.profile-grid{grid-template-columns:1fr;gap:10px}.profile-card{min-height:76px;flex-direction:row;justify-content:flex-start;padding:10px 16px}.profile-card small{margin-left:auto}.profile-controls button{font-size:12px;padding:7px 9px}.profile-controls{gap:4px}.top{flex-wrap:wrap;padding:8px 0}.profile-name{font-size:13px}.profile-picker{align-items:start}}
